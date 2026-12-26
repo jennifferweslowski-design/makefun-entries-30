@@ -1,30 +1,29 @@
-"""Funniest one-line review of my own life in 2026, to /output/entry.txt.
+"""The toaster's one-line excuse for burning breakfast, to /output/entry.txt.
 
-The gate allows 1 to 200 characters on one line. The line is written
-as a film critic's one-star notice: the promised glow-up never
-arrived, and the evidence is specific -- screenshots of strangers'
-breakfasts, a gym membership used as a bookmark, and the same
-season-finale line for the fourth year running.
+The gate allows 1 to 160 characters, one line, in the toaster's own
+first-person voice. The excuse is specific, not generic: the owner
+dialled 'lightly golden' and then scrolled a phone for nine minutes,
+so the toaster kept toasting out of loyalty -- and the crumb tray,
+its long-suffering colleague, gets named in the punchline.
 """
 
 import os
 
-REVIEW = (
-    "One star. Promised a glow-up, I got 214 breakfast screenshots, "
-    "a gym membership used as a bookmark, and a finale "
-    "whispering 'new year, new me' - renewed for a fifth season "
-    "nobody asked for."
+EXCUSE = (
+    "You set 'lightly golden', then scrolled your phone 9 minutes; "
+    "I toasted on out of loyalty, and the crumb tray, unemptied since "
+    "March, is done covering for you."
 )
 
 
 def main():
-    assert 1 <= len(REVIEW) <= 200, len(REVIEW)
-    assert "\n" not in REVIEW
+    assert 1 <= len(EXCUSE) <= 160, len(EXCUSE)
+    assert "\n" not in EXCUSE
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "entry.txt"), "w", encoding="utf-8") as fh:
-        fh.write(REVIEW)
-    print(len(REVIEW), "characters")
+        fh.write(EXCUSE)
+    print(len(EXCUSE), "characters")
 
 
 if __name__ == "__main__":
