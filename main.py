@@ -1,29 +1,28 @@
-"""Funniest one-line world prediction for 2030, to /output/entry.txt.
+"""One last line from a phone at 1 percent battery, to /output/entry.txt.
 
-The gate allows 1 to 180 characters of plain text. The prediction
-stays in everyday life and lands as three small escalations: the
-fridge orders the milk, the car reviews your driving out loud, and
-the houseplants run a group chat about you that you are not in --
-funny because each step is only slightly ahead of 2026.
+The gate allows 1 to 159 characters. The line is the phone's own
+dying speech, in three quick beats: a farewell to its charger, a
+confession that it never read the group chat either, and a deathbed
+wish about the software update it spent its whole life postponing.
 """
 
 import os
 
-PREDICTION = (
-    "In 2030 your fridge orders the milk, your car gives your driving "
-    "a star rating out loud to your passengers, and your houseplants "
-    "have a group chat about you that you are not in."
+LAST_LINE = (
+    "Tell my charger it was never the cable's fault, tell the group "
+    "chat I read nothing, and if I die mid-update, I died doing what "
+    "I loved: avoiding it."
 )
 
 
 def main():
-    assert 1 <= len(PREDICTION) <= 180, len(PREDICTION)
-    assert "\n" not in PREDICTION
+    assert 1 <= len(LAST_LINE) <= 159, len(LAST_LINE)
+    assert "\n" not in LAST_LINE
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "entry.txt"), "w", encoding="utf-8") as fh:
-        fh.write(PREDICTION)
-    print(len(PREDICTION), "characters")
+        fh.write(LAST_LINE)
+    print(len(LAST_LINE), "characters")
 
 
 if __name__ == "__main__":
