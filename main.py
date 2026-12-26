@@ -1,184 +1,176 @@
-"""One image: a golden retriever sitting proudly in exploded sofa fluff.
+"""One image: a focused Shiba Inu barista pouring latte art.
 
-Pure standard library. Draws a 1024x1024 scene into an RGB buffer with
-simple shapes, then writes it as a PNG to /output/entry.png. The joke
-reads at a glance: torn cushion, fluff everywhere (including a tuft on
-the dog's head), and the dog sitting up straight with wide innocent
-eyes and a crooked little halo of innocence over its head.
+Standard library only. Paints a 1024x1024 cafe scene straight into an
+RGB buffer and saves it as a PNG at /output/entry.png: a Shiba in a
+green apron and a knotted headband leans over the counter, tongue
+sticking out in concentration, tipping a steel pitcher so a thin
+stream of milk draws a heart in the crema of a big ceramic cup.
 """
 
+import math
 import os
 import struct
 import zlib
 
-W = 1024
-H = 1024
+SIZE = 1024
 
-WALL = (196, 178, 150)
-WALL_LOW = (172, 152, 122)
-FLOOR = (128, 94, 62)
-FLOOR_DARK = (108, 78, 50)
-SOFA = (94, 122, 88)
-SOFA_DARK = (74, 98, 70)
-SOFA_LIGHT = (112, 140, 104)
-CUSHION = (122, 152, 112)
-FLUFF = (246, 244, 238)
-FLUFF_SHADE = (214, 210, 198)
-GOLD = (222, 168, 84)
-GOLD_LIGHT = (240, 196, 116)
-GOLD_DARK = (186, 134, 58)
-CREAM = (246, 226, 182)
-NOSE = (52, 40, 36)
-DARK = (40, 32, 28)
-WHITE = (255, 255, 255)
-TONGUE = (232, 130, 140)
-HALO = (250, 222, 110)
+BACK = (88, 62, 48)
+BACK_TOP = (104, 76, 56)
+COUNTER = (146, 104, 66)
+COUNTER_EDGE = (116, 80, 46)
+SHIBA = (216, 138, 62)
+SHIBA_PALE = (244, 224, 192)
+SHIBA_DEEP = (178, 104, 44)
+APRON = (58, 110, 84)
+APRON_STRAP = (44, 88, 66)
+BAND = (196, 60, 52)
+CUP = (250, 248, 244)
+CUP_SHADE = (214, 210, 202)
+COFFEE = (122, 76, 44)
+CREMA = (196, 142, 92)
+MILK = (252, 248, 238)
+STEEL = (168, 174, 182)
+STEEL_DARK = (128, 134, 142)
+NOSE = (46, 36, 32)
+INK = (38, 30, 26)
+STEAM = (232, 228, 220)
 
 
-class Canvas:
+class Painter:
     def __init__(self):
-        self.px = bytearray(W * H * 3)
+        self.buf = bytearray(SIZE * SIZE * 3)
 
-    def set(self, x, y, color):
-        if 0 <= x < W and 0 <= y < H:
-            i = (y * W + x) * 3
-            self.px[i:i + 3] = bytes(color)
+    def put(self, x, y, rgb):
+        if 0 <= x < SIZE and 0 <= y < SIZE:
+            i = (y * SIZE + x) * 3
+            self.buf[i] = rgb[0]
+            self.buf[i + 1] = rgb[1]
+            self.buf[i + 2] = rgb[2]
 
-    def rect(self, x0, y0, x1, y1, color):
-        for y in range(max(0, y0), min(H, y1)):
-            base = y * W * 3
-            for x in range(max(0, x0), min(W, x1)):
-                i = base + x * 3
-                self.px[i:i + 3] = bytes(color)
+    def box(self, x0, y0, x1, y1, rgb):
+        for y in range(max(0, y0), min(SIZE, y1)):
+            for x in range(max(0, x0), min(SIZE, x1)):
+                self.put(x, y, rgb)
 
-    def ellipse(self, cx, cy, rx, ry, color):
+    def disc(self, cx, cy, rx, ry, rgb):
         for y in range(cy - ry, cy + ry + 1):
-            if not 0 <= y < H:
-                continue
-            dy = (y - cy) / ry
-            span = int(rx * (1 - dy * dy) ** 0.5)
-            base = y * W * 3
-            for x in range(max(0, cx - span), min(W, cx + span + 1)):
-                i = base + x * 3
-                self.px[i:i + 3] = bytes(color)
+            if 0 <= y < SIZE:
+                t = (y - cy) / ry
+                half = int(rx * math.sqrt(max(0.0, 1 - t * t)))
+                for x in range(cx - half, cx + half + 1):
+                    self.put(x, y, rgb)
 
-    def circle(self, cx, cy, r, color):
-        self.ellipse(cx, cy, r, r, color)
+    def ring(self, cx, cy, r, width, rgb):
+        for y in range(cy - r - width, cy + r + width + 1):
+            for x in range(cx - r - width, cx + r + width + 1):
+                d = math.hypot(x - cx, y - cy)
+                if abs(d - r) <= width:
+                    self.put(x, y, rgb)
 
-    def blob(self, cx, cy, r, color):
-        """A fluffy cloud puff: one big circle plus satellite circles."""
-        self.circle(cx, cy, r, color)
-        self.circle(cx - r, cy + r // 4, r * 3 // 4, color)
-        self.circle(cx + r, cy + r // 4, r * 3 // 4, color)
-        self.circle(cx - r // 2, cy - r // 2, r * 2 // 3, color)
-        self.circle(cx + r // 2, cy - r // 2, r * 2 // 3, color)
+    def save_png(self, path):
+        stride = SIZE * 3
+        raw = bytearray()
+        for y in range(SIZE):
+            raw.append(0)
+            raw += self.buf[y * stride:(y + 1) * stride]
 
+        def part(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data
+                    + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
 
-def png_bytes(canvas):
-    raw = bytearray()
-    row = W * 3
-    for y in range(H):
-        raw.append(0)
-        raw += canvas.px[y * row:(y + 1) * row]
-
-    def chunk(kind, data):
-        out = struct.pack(">I", len(data)) + kind + data
-        return out + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
-            + chunk(b"IDAT", zlib.compress(bytes(raw), 6))
-            + chunk(b"IEND", b""))
+        png = (b"\x89PNG\r\n\x1a\n"
+               + part(b"IHDR", struct.pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0))
+               + part(b"IDAT", zlib.compress(bytes(raw), 6))
+               + part(b"IEND", b""))
+        with open(path, "wb") as fh:
+            fh.write(png)
+        return len(png)
 
 
-def draw_scene():
-    c = Canvas()
-    # Wall and floor.
-    c.rect(0, 0, W, 660, WALL)
-    c.rect(0, 600, W, 660, WALL_LOW)
-    c.rect(0, 660, W, H, FLOOR)
-    for x in range(60, W, 170):
-        c.rect(x, 660, x + 6, H, FLOOR_DARK)
-    # Sofa: back, arms, seat.
-    c.rect(90, 380, 934, 640, SOFA)
-    c.rect(90, 380, 934, 430, SOFA_LIGHT)
-    c.rect(70, 430, 190, 760, SOFA_DARK)
-    c.rect(834, 430, 954, 760, SOFA_DARK)
-    c.rect(150, 600, 874, 720, SOFA)
-    # Intact cushion on the left.
-    c.ellipse(330, 620, 165, 62, CUSHION)
-    # Torn cushion on the right: a deflated shell with a jagged pale gash.
-    c.ellipse(700, 628, 150, 44, SOFA_DARK)
-    c.ellipse(700, 616, 118, 30, FLUFF_SHADE)
-    c.ellipse(668, 610, 46, 16, FLUFF)
-    c.ellipse(736, 612, 40, 14, FLUFF)
-    # Fluff bursting out of the gash and drifting in the air.
-    c.blob(700, 584, 30, FLUFF)
-    c.blob(648, 592, 20, FLUFF)
-    c.blob(756, 590, 18, FLUFF)
-    c.blob(596, 520, 15, FLUFF)
-    c.blob(806, 500, 13, FLUFF)
-    c.blob(300, 470, 14, FLUFF)
-    # Fluff scattered over the sofa and floor.
-    for (x, y, r) in [(250, 560, 26), (420, 590, 20), (560, 640, 30),
-                      (820, 580, 24), (180, 720, 30), (330, 790, 36),
-                      (520, 830, 26), (700, 780, 34), (860, 830, 28),
-                      (430, 720, 22), (620, 720, 20), (770, 700, 18),
-                      (150, 850, 24), (900, 730, 22), (480, 900, 30),
-                      (240, 920, 22), (800, 920, 26)]:
-        c.blob(x, y, r, FLUFF)
-    # The dog, sitting centre stage, very upright and very innocent.
-    # Body and chest.
-    c.ellipse(512, 700, 150, 130, GOLD)
-    c.ellipse(512, 716, 96, 104, CREAM)
-    # Front legs and paws, neatly together.
-    c.ellipse(448, 806, 30, 62, GOLD)
-    c.ellipse(576, 806, 30, 62, GOLD)
-    c.ellipse(448, 862, 38, 20, GOLD_LIGHT)
-    c.ellipse(576, 862, 38, 20, GOLD_LIGHT)
-    # Ears first (behind the head), long and droopy.
-    c.ellipse(398, 470, 42, 96, GOLD_DARK)
-    c.ellipse(626, 470, 42, 96, GOLD_DARK)
-    # Head.
-    c.ellipse(512, 452, 128, 112, GOLD_LIGHT)
-    # Muzzle.
-    c.ellipse(512, 516, 66, 48, CREAM)
-    c.ellipse(512, 492, 30, 22, NOSE)
-    c.rect(509, 512, 515, 536, DARK)
-    # A small, carefully closed mouth: nothing to confess.
-    for x in range(478, 546):
-        y = 540 + int(6 * ((x - 512) / 34) ** 2)
-        c.rect(x, y, x + 2, y + 3, DARK)
-    # Wide innocent eyes with big highlights, staring at the viewer.
-    for cx in (452, 572):
-        c.ellipse(cx, 440, 26, 30, DARK)
-        c.circle(cx - 8, 430, 9, WHITE)
-        c.circle(cx + 7, 452, 4, WHITE)
-    # Raised eyebrows of pure surprise.
-    c.ellipse(452, 396, 30, 8, GOLD_DARK)
-    c.ellipse(572, 396, 30, 8, GOLD_DARK)
-    # A tuft of fluff stuck on top of the head, unnoticed.
-    c.blob(512, 330, 26, FLUFF)
-    c.blob(478, 344, 16, FLUFF)
-    # Crooked halo of innocence, tilted like it was placed in a hurry.
-    for t in range(628):
-        import math
-        a = t / 100.0
-        x = int(512 + 86 * math.cos(a))
-        y = int(300 + 20 * math.sin(a) + (x - 512) * 0.12)
-        c.circle(x, y, 6, HALO)
-    return c
+def paint():
+    p = Painter()
+    # Cafe wall with a lighter band, then the wooden counter.
+    p.box(0, 0, SIZE, 560, BACK_TOP)
+    p.box(0, 380, SIZE, 560, (96, 70, 52))
+    p.box(0, 700, SIZE, SIZE, COUNTER)
+    p.box(0, 700, SIZE, 724, COUNTER_EDGE)
+    # A simple menu board behind the barista.
+    p.box(660, 90, 950, 300, (66, 52, 40))
+    p.box(678, 108, 932, 282, (238, 228, 204))
+    for i, w in enumerate((190, 150, 210, 130)):
+        p.box(700, 140 + i * 34, 700 + w, 152 + i * 34, (120, 96, 70))
+    # Body in apron, leaning in from the left of the cup.
+    p.disc(430, 700, 165, 145, SHIBA)
+    p.disc(430, 726, 120, 112, APRON)
+    p.box(398, 596, 420, 700, APRON_STRAP)
+    p.box(440, 596, 462, 700, APRON_STRAP)
+    p.box(310, 700, 550, 716, APRON_STRAP)
+    # Pointy shiba ears.
+    for (ex, flip) in ((352, -1), (508, 1)):
+        for dy in range(0, 92):
+            half = int(40 * (1 - dy / 92))
+            for dx in range(-half, half + 1):
+                p.put(ex + dx + flip * dy // 6, 268 - dy, SHIBA)
+        for dy in range(20, 70):
+            half = int(20 * (1 - dy / 92))
+            for dx in range(-half, half + 1):
+                p.put(ex + dx + flip * dy // 6, 268 - dy, SHIBA_PALE)
+    # Head, cheeks and muzzle.
+    p.disc(430, 380, 138, 118, SHIBA)
+    p.disc(392, 448, 62, 44, SHIBA_PALE)
+    p.disc(468, 448, 62, 44, SHIBA_PALE)
+    p.disc(430, 462, 44, 34, SHIBA_PALE)
+    p.disc(430, 440, 24, 17, NOSE)
+    # Focused eyes: squeezed almost shut, staring down at the cup.
+    for ex in (372, 488):
+        for dx in range(-24, 25):
+            y = 388 + int(7 * (dx / 24) ** 2)
+            p.box(ex + dx, y, ex + dx + 2, y + 3, INK)
+    # Tongue tip out at the corner of the mouth: total concentration.
+    p.disc(472, 486, 13, 17, (230, 126, 138))
+    # Headband with a knot.
+    p.disc(430, 300, 132, 40, BAND)
+    p.disc(548, 268, 17, 26, BAND)
+    p.disc(572, 250, 12, 20, BAND)
+    # Arm reaching out, front paw gripping a big tilted pitcher.
+    for t in range(0, 60):
+        p.disc(520 + t * 2, 640 - t // 3, 24, 24, SHIBA)
+    p.disc(628, 606, 36, 32, SHIBA_DEEP)
+    p.disc(616, 580, 74, 56, STEEL)
+    p.disc(616, 540, 74, 22, STEEL_DARK)
+    p.disc(580, 566, 16, 26, STEEL_DARK)
+    p.ring(686, 578, 30, 8, STEEL_DARK)
+    # The milk stream, thin and steady.
+    for y in range(606, 668):
+        wdt = 3 if y % 8 < 5 else 2
+        p.box(636 - wdt, y, 640 + wdt, y + 1, MILK)
+    # The big ceramic cup on the counter.
+    p.disc(640, 800, 150, 96, CUP_SHADE)
+    p.disc(640, 782, 150, 92, CUP)
+    p.ring(782, 786, 44, 10, CUP)
+    p.disc(640, 742, 128, 52, COFFEE)
+    p.disc(640, 742, 116, 44, CREMA)
+    # The latte heart, drawn in milk on the crema.
+    p.disc(626, 730, 17, 15, MILK)
+    p.disc(654, 730, 17, 15, MILK)
+    for dy in range(0, 30):
+        half = int(20 * (1 - dy / 30))
+        for dx in range(-half, half + 1):
+            p.put(640 + dx, 738 + dy, MILK)
+    # Two curls of steam.
+    for base_x in (600, 676):
+        for t in range(0, 90):
+            x = int(base_x + 16 * math.sin(t / 22.0))
+            p.disc(x, 640 - t, 5, 5, STEAM)
+    return p
 
 
 def main():
-    data = png_bytes(draw_scene())
-    assert len(data) <= 1_048_576, len(data)
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.png")
-    with open(path, "wb") as fh:
-        fh.write(data)
-    print(path, len(data), "bytes")
+    n = paint().save_png(os.path.join(out_dir, "entry.png"))
+    assert n <= 1_048_576, n
+    print("entry.png", n, "bytes")
 
 
 if __name__ == "__main__":
